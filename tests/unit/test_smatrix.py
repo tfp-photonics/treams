@@ -36,6 +36,57 @@ def test_slab():
     assert sm == stest
 
 
+def test_interface_dparams_zero():
+    b = treams.PlaneWaveBasisByComp.default([1, 2])
+    stest = SMatrices.interface(b, 2, [(2, 2, 1), (9, 1, 2)])
+    sm = SMatrices.interface(b, 2, [(2, 2, 1), (9, 1, 2)], dparams=(0, 0))
+    assert sm == stest
+
+
+def test_interface_dperp():
+    b = treams.PlaneWaveBasisByComp.default([0.5, 0])
+    sm = SMatrices.interface(
+        b, 1, [-6 + 1j, 1.5], poltype="parity", dparams=(0.1 + 0.05j, 0)
+    )
+    r_tm = 0.450062148241839 + 0.791947546464088j
+    r_te = -0.632935720465266 - 0.698780398958151j
+    t_tm = 0.451323448766647 - 0.685191037184452j
+    t_te = 0.367064279534734 - 0.698780398958151j
+    assert np.allclose(
+        np.asarray(sm[0, 1]), np.diag([r_tm, r_te]), rtol=1e-12, atol=1e-12
+    )
+    assert np.allclose(
+        np.asarray(sm[1, 1]), np.diag([t_tm, t_te]), rtol=1e-12, atol=1e-12
+    )
+
+
+def test_interface_dpar():
+    b = treams.PlaneWaveBasisByComp.default([0.5, 0])
+    sm = SMatrices.interface(
+        b, 1, [-6 + 1j, 1.5], poltype="parity", dparams=(0, 0.1 + 0.05j)
+    )
+    r_tm = 0.713231870161736 + 0.722362074987250j
+    r_te = -0.806229057270872 - 0.614909243353317j
+    t_tm = 0.254529104863672 - 0.647272785741001j
+    t_te = 0.193770942729128 - 0.614909243353317j
+    assert np.allclose(
+        np.asarray(sm[0, 1]), np.diag([r_tm, r_te]), rtol=1e-12, atol=1e-12
+    )
+    assert np.allclose(
+        np.asarray(sm[1, 1]), np.diag([t_tm, t_te]), rtol=1e-12, atol=1e-12
+    )
+
+
+def test_slab_dparams():
+    b = treams.PlaneWaveBasisByComp.default([1, 2])
+    dparams = [(0.1 + 0.05j, 0.02), (-0.1, 0.03j)]
+    sm = SMatrices.slab(3, b, 6, [1, 2, 3], dparams=dparams)
+    stest = SMatrices.interface(b, 6, [1, 2], dparams=dparams[0])
+    stest = stest.add(SMatrices.propagation([0, 0, 3], b, 6, 2))
+    stest = stest.add(SMatrices.interface(b, 6, [2, 3], dparams=dparams[1]))
+    assert sm == stest
+
+
 class TestArray:
     # a = np.eye(2)
     # b = treams.lattice.reciprocal(a)

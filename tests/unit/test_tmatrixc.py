@@ -87,6 +87,42 @@ class TestCylinder:
             and np.all(tm.ks == [3, 15])
         )
 
+    def test_chiral_parity(self):
+        materials = [treams.Material(5, 1, 1), treams.Material()]
+        hel = TMatrixC.cylinder([0.3, -0.2], 1, 1, [1], materials, poltype="helicity")
+        par = TMatrixC.cylinder([0.3, -0.2], 1, 1, [1], materials, poltype="parity")
+        assert np.allclose(np.asarray(par.changepoltype("helicity")), np.asarray(hel))
+
+    def test_dparams_zero(self):
+        materials = [(4, 1, 0.2), -6 + 1j, 1.5]
+        tm1 = TMatrixC.cylinder([0.3, -0.2], 2, 1, [1, 1.5], materials)
+        tm2 = TMatrixC.cylinder(
+            [0.3, -0.2], 2, 1, [1, 1.5], materials, dparams=[(0, 0), (0, 0)]
+        )
+        assert np.allclose(np.asarray(tm1), np.asarray(tm2))
+
+    def test_dperp(self):
+        tm = TMatrixC.cylinder(
+            [0], 1, 0.5, 4, [-6 + 1j, 1.5], poltype="parity", dparams=(0.2 + 0.1j, 0)
+        )
+        tm1 = -0.937691257932637 - 0.174919429158248j
+        te1 = -0.046563499704707 + 0.024292499302382j
+        tm0 = -0.192118319562677 + 0.351188950332567j
+        te0 = -0.937691257932637 - 0.174919429158248j
+        expect = np.diag([tm1, te1, tm0, te0, tm1, te1])
+        assert np.allclose(np.asarray(tm), expect, rtol=1e-12, atol=1e-12)
+
+    def test_dpar(self):
+        tm = TMatrixC.cylinder(
+            [0], 1, 0.5, 4, [-6 + 1j, 1.5], poltype="parity", dparams=(0, 0.1 - 0.02j)
+        )
+        tm1 = -0.945333183687323 - 0.127653319723569j
+        te1 = -0.045465521359802 - 0.050847978351703j
+        tm0 = -0.161001471685138 + 0.308507828236109j
+        te0 = -0.945333183687323 - 0.127653319723569j
+        expect = np.diag([tm1, te1, tm0, te0, tm1, te1])
+        assert np.allclose(np.asarray(tm), expect, rtol=1e-12, atol=1e-12)
+
 
 class TestProperties:
     def test_xw_ext_avg(self):

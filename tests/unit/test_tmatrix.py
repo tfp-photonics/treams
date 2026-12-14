@@ -69,6 +69,29 @@ class TestSphere:
         par = TMatrix.sphere(1, 1, [1], materials, poltype="parity")
         assert np.allclose(np.asarray(par.changepoltype("helicity")), np.asarray(hel))
 
+    def test_dparams_zero(self):
+        tm1 = TMatrix.sphere(2, 0.5, [2, 4], [4 + 0.1j, -6 + 1j, 1.5])
+        tm2 = TMatrix.sphere(2, 0.5, [2, 4], [4 + 0.1j, -6 + 1j, 1.5], dparams=[(0, 0), (0, 0)])
+        assert np.allclose(np.asarray(tm1), np.asarray(tm2))
+
+    def test_dperp(self):
+        tm = TMatrix.sphere(2, 0.5, 4, [-6 + 1j, 1.5], poltype="parity", dparams=(0.2 + 0.1j, 0))
+        tm1 = -0.551993891690600 + 0.436582385750927j
+        te1 = -0.600117766858772 - 0.465492516288371j
+        tm2 = -0.838787564404666 - 0.163653357328230j
+        te2 = -0.080971722197646 - 0.250402634523214j
+        expect = np.diag([tm1, te1] * 3 + [tm2, te2] * 5)
+        assert np.allclose(np.asarray(tm), expect, rtol=1e-12, atol=1e-12)
+
+    def test_dpar(self):
+        tm = TMatrix.sphere(2, 0.5, 4, [-6 + 1j, 1.5], poltype="parity", dparams=(0, 0.1 - 0.02j))
+        tm1 = -0.451016436438867 + 0.445865353959282j
+        te1 = -0.638011154595584 - 0.448105833626828j
+        tm2 = -0.905328241427257 + 0.067582557811206j
+        te2 = -0.096978405842480 - 0.267366088369018j
+        expect = np.diag([tm1, te1] * 3 + [tm2, te2] * 5)
+        assert np.allclose(np.asarray(tm), expect, rtol=1e-12, atol=1e-12)
+
 class TestProperties:
     def test_xs_ext_avg(self):
         tm = TMatrix.sphere(2, 3, [4], [(2 + 1j, 1, 1), (9, 1, 2)])

@@ -8,7 +8,7 @@ from treams._core import PlaneWaveBasisByComp as PWBC
 from treams._material import Material
 from treams._operators import translate
 from treams._tmatrix import TMatrixC
-from treams.coeffs import fresnel
+from treams.coeffs import fresnel, fresnel_feibelman
 
 
 class SMatrix(PhysicsArray):
@@ -173,7 +173,7 @@ class SMatrices:
         return iter(self._sms)
 
     @classmethod
-    def interface(cls, basis, k0, materials, poltype=None):
+    def interface(cls, basis, k0, materials, poltype=None, dparams=None):
         """Planar interface between two media.
 
         Args:
@@ -181,6 +181,11 @@ class SMatrices:
             k0 (float): Wave number in vacuum
             materials (Sequence[Material]): Material definitions.
             poltype (str, optional): Polarization type (:ref:`params:Polarizations`).
+            dparams (tuple, optional): Feibelman parameters (d_perp, d_par) of the
+                interface, in the length unit of 1 / k0. The normal points from the
+                first to the second material: pass +d if the metal is the first
+                material and -d if it is the second one. Defaults to None (local
+                response).
 
         Returns:
             SMatrix
@@ -188,6 +193,13 @@ class SMatrices:
         poltype = config.POLTYPE if poltype is None else poltype
         materials = tuple(map(Material, materials))
         ks = np.array([m.ks(k0) for m in materials])
+        if dparams is None:
+            coeffs, dargs = fresnel, ()
+        else:
+            dargs = np.asarray(dparams, complex)
+            if dargs.shape != (2,):
+                raise ValueError("'dparams' needs one (d_perp, d_par) pair")
+            coeffs = fresnel_feibelman
         choice = basis.pol == 0
         kxs = basis.kx[choice], basis.kx[~choice]
         kys = basis.ky[choice], basis.ky[~choice]
@@ -200,7 +212,7 @@ class SMatrices:
                 ],
                 -2,
             )
-            vals = fresnel(ks, kzs, [m.impedance for m in materials])
+            vals = coeffs(ks, kzs, [m.impedance for m in materials], *dargs)
             qs[:, :, choice, choice] = np.moveaxis(vals[:, :, :, 0, 0], 0, -1)
             qs[:, :, choice, ~choice] = np.moveaxis(vals[:, :, :, 0, 1], 0, -1)
             qs[:, :, ~choice, choice] = np.moveaxis(vals[:, :, :, 1, 0], 0, -1)
@@ -211,7 +223,7 @@ class SMatrices:
                     if kx != kx2 or ky != ky2:
                         continue
                     kzs = np.array([m.kzs(k0, kx, ky) for m in materials])
-                    vals = fresnel(ks, kzs, [m.impedance for m in materials])
+                    vals = coeffs(ks, kzs, [m.impedance for m in materials], *dargs)
                     qs[:, :, ii, i] = vals[:, :, pol2, pol]
         res = cls(qs, k0=k0, basis=basis, material=materials[::-1], poltype="helicity")
         if poltype == "helicity":
@@ -224,7 +236,7 @@ class SMatrices:
         return res
 
     @classmethod
-    def slab(cls, thickness, basis, k0, materials, poltype=None):
+    def slab(cls, thickness, basis, k0, materials, poltype=None, dparams=None):
         """Slab of material.
 
         A slab of material, defined by a thickness and three materials. Consecutive
@@ -239,6 +251,11 @@ class SMatrices:
             materials (Sequenze[Material]): Material definitions from negative to
                 positive z.
             poltype (str, optional): Polarization type (:ref:`params:Polarizations`).
+            dparams (Sequence[tuple], optional): Feibelman parameters (d_perp, d_par)
+                for each interface from negative to positive z, in the length unit of
+                1 / k0. The normal points to positive z: for a metal layer, pass -d at
+                its lower and +d at its upper interface. Defaults to None (local
+                response).
 
         Returns:
             SMatrix
@@ -248,13 +265,19 @@ class SMatrices:
         except TypeError:
             thickness = [thickness]
         poltype = config.POLTYPE if poltype is None else poltype
-        res = cls.interface(basis, k0, materials[:2], poltype)
-        for d, ma, mb in zip(thickness, materials[1:-1], materials[2:]):
+        if dparams is None:
+            dparams = [None] * (len(materials) - 1)
+        elif len(dparams) != len(materials) - 1:
+            raise ValueError("'dparams' needs one (d_perp, d_par) per interface")
+        res = cls.interface(basis, k0, materials[:2], poltype, dparams=dparams[0])
+        for d, ma, mb, dp in zip(
+            thickness, materials[1:-1], materials[2:], dparams[1:]
+        ):
             if np.ndim(d) == 0:
                 d = [0, 0, d]
             x = cls.propagation(d, basis, k0, ma, poltype)
             res = res.add(x)
-            res = res.add(cls.interface(basis, k0, (ma, mb), poltype))
+            res = res.add(cls.interface(basis, k0, (ma, mb), poltype, dparams=dp))
         return res
 
     @classmethod

@@ -11,7 +11,7 @@ from treams._core import PlaneWaveBasisByComp as PWBC
 from treams._core import PlaneWaveBasisByUnitVector as PWBUV
 from treams._core import SphericalWaveBasis as SWB
 from treams._material import Material
-from treams.coeffs import mie, mie_cyl
+from treams.coeffs import mie, mie_cyl, mie_feibelman, mie_cyl_feibelman
 from treams.util import AnnotationError
 
 
@@ -111,7 +111,7 @@ class TMatrix(PhysicsArray):
         return self.material.ks(self.k0)
 
     @classmethod
-    def sphere(cls, lmax, k0, radii, materials, poltype=None):
+    def sphere(cls, lmax, k0, radii, materials, poltype=None, dparams=None):
         """T-Matrix of a (multi-layered) sphere.
 
         Construct the T-matrix of the given order and material for a sphere. The object
@@ -124,9 +124,16 @@ class TMatrix(PhysicsArray):
             radii (float or array): Radii from inside to outside of the sphere. For a
                 simple sphere the radius can be given as a single number, for a multi-
                 layered sphere it is a list of increasing radii for all shells.
-            material (list[Material]): The material parameters from the inside to the
+            materials (list[Material]): The material parameters from the inside to the
                 outside. The last material in the list specifies the embedding medium.
             poltype (str, optional): Polarization type (:ref:`params:Polarizations`).
+            dparams (tuple or array, optional): Feibelman parameters (d_perp, d_par)
+                for each interface from inside to outside, in the same length unit as
+                the radii. For a simple sphere the pair can be given as a tuple, for a
+                multi-layered sphere it is a list of tuples for all interfaces. The
+                normal points outward: pass +d if the metal is the inner medium of
+                that interface and -d if it is the outer one. Defaults to None (local
+                response).
 
         Returns:
             TMatrix
@@ -136,10 +143,19 @@ class TMatrix(PhysicsArray):
         radii = np.atleast_1d(radii)
         if radii.size != len(materials) - 1:
             raise ValueError("incompatible lengths of radii and materials")
+        if dparams is not None:
+            dparams = np.atleast_2d(np.asarray(dparams, complex))
+            if dparams.shape != (radii.size, 2):
+                raise ValueError("'dparams' needs one (d_perp, d_par) per interface")
         dim = SWB.defaultdim(lmax)
         tmat = np.zeros((dim, dim), np.complex128)
         for l in range(1, lmax + 1):  # noqa: E741
-            miecoeffs = mie(l, k0 * radii, *zip(*materials))
+            if dparams is None:
+                miecoeffs = mie(l, k0 * radii, *zip(*materials))
+            else:
+                miecoeffs = mie_feibelman(
+                    l, k0 * radii, *zip(*materials), *(k0 * dparams.T)
+                )
             pos = SWB.defaultdim(l - 1)
             for i in range(2 * l + 1):
                 tmat[
@@ -528,7 +544,7 @@ class TMatrixC(PhysicsArray):
         return self.material.krhos(self.k0, self.basis.kz, self.basis.pol)
 
     @classmethod
-    def cylinder(cls, kzs, mmax, k0, radii, materials):
+    def cylinder(cls, kzs, mmax, k0, radii, materials, poltype=None, dparams=None):
         """T-Matrix of a (multi-layered) cylinder.
 
         Construct the T-matrix of the given order and material for an infinitely
@@ -543,26 +559,55 @@ class TMatrixC(PhysicsArray):
             radii (float or array): Radii from inside to outside of the cylinder. For a
                 simple cylinder the radius can be given as a single number, for a multi-
                 layered cylinder it is a list of increasing radii for all shells.
-            material (list[Material]): The material parameters from the inside to the
+            materials (list[Material]): The material parameters from the inside to the
                 outside. The last material in the list specifies the embedding medium.
+            poltype (str, optional): Polarization type (:ref:`params:Polarizations`).
+            dparams (tuple or array, optional): Feibelman parameters (d_perp, d_par)
+                for each interface from inside to outside, in the same length unit as
+                the radii. For a simple cylinder the pair can be given as a tuple, for a
+                multi-layered cylinder it is a list of tuples for all interfaces. The
+                normal points outward: pass +d if the metal is the inner medium of
+                that interface and -d if it is the outer one. Defaults to None (local
+                response).
 
         Returns:
             T-Matrix object
         """
+        poltype = config.POLTYPE if poltype is None else poltype
         materials = [Material(m) for m in materials]
         kzs = np.atleast_1d(kzs)
         radii = np.atleast_1d(radii)
         if radii.size != len(materials) - 1:
             raise ValueError("incompatible lengths of radii and materials")
+        if dparams is not None:
+            dparams = np.atleast_2d(np.asarray(dparams, complex))
+            if dparams.shape != (radii.size, 2):
+                raise ValueError("'dparams' needs one (d_perp, d_par) per interface")
         dim = CWB.defaultdim(len(kzs), mmax)
         tmat = np.zeros((dim, dim), np.complex128)
         idx = 0
         for kz in kzs:
             for m in range(-mmax, mmax + 1):
-                miecoeffs = mie_cyl(kz, m, k0, radii, *zip(*materials))
+                if dparams is None:
+                    miecoeffs = mie_cyl(kz, m, k0, radii, *zip(*materials))
+                else:
+                    miecoeffs = mie_cyl_feibelman(
+                        kz, m, k0, radii, *zip(*materials), *dparams.T
+                    )
                 tmat[idx : idx + 2, idx : idx + 2] = miecoeffs[::-1, ::-1]
                 idx += 2
-        return cls(tmat, k0=k0, basis=CWB.default(kzs, mmax), material=materials[-1])
+        res = cls(
+            tmat,
+            k0=k0,
+            basis=CWB.default(kzs, mmax),
+            material=materials[-1],
+            poltype="helicity",
+        )
+        if poltype == "helicity":
+            return res
+        else:
+            res = res.changepoltype(poltype)
+        return res
 
     @classmethod
     def cluster(cls, tmats, positions):
