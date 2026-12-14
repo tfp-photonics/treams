@@ -71,18 +71,12 @@ and along $+z$ for planar interfaces. So for each interface:
 - **Units:** the values are complex and given in the same length unit as the radii and
   $1/k_0$.
 
-## Example
+## Examples
 
-```python
-import treams
-
-materials = [treams.Material(-6 + 1j), treams.Material(1.5)]
-tm = treams.TMatrix.sphere(4, 0.05, 10, materials, dparams=(0.2 + 0.1j, 0))
-```
-
-A metal sphere of radius 10 in a dielectric, with $d_\perp = 0.2 + 0.1i$ and
-$d_\parallel = 0$ in the same length unit. Since the metal is inside, the
-$d$-parameters are passed with a positive sign.
+* {doc}`notebooks/nonlocal_interface`: surface plasmon dispersion at a planar metal surface
+* {doc}`notebooks/nonlocal_slab`: coupled plasmons of a thin metal film
+* {doc}`notebooks/nonlocal_sphere`: extinction spectrum of a small metal sphere
+* {doc}`notebooks/nonlocal_cylinder_tmatrixc`: extinction spectrum of a thin metal cylinder
 
 ## Relation to the first-order formulas
 
