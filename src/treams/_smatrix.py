@@ -430,7 +430,8 @@ class SMatrices:
         Returns:
             tuple
         """
-        hermitian_part = lambda M: .5 * (M.conjugate().transpose() + M)
+        hermitian_part = lambda M: .5 * (M + M.conjugate().transpose())
+        skew_hermitian_part = lambda M: .5 * (M - M.conjugate().transpose())
         modetype = getattr(illu, "modetype", "up")
         if isinstance(modetype, tuple):
             modetype = modetype[max(-2, -len(tuple))]
@@ -447,8 +448,8 @@ class SMatrices:
         s_r = np.real(refl.conjugate().T @ hermitian_part(paz[1][0]) @ refl)
         s_i = np.real(np.conjugate(illu).T @ hermitian_part(paz[1][0]) @ illu)
         s_ir = np.real(
-            refl.conjugate().T @ paz[1][1] @ illu
-            - np.conjugate(illu).T @ paz[1][1] @ refl
+            refl.conjugate().T @ skew_hermitian_part(paz[1][1]) @ illu
+            - np.conjugate(illu).T @ skew_hermitian_part(paz[1][1]) @ refl
         )
         return s_t / (s_i + s_ir), s_r / (s_i + s_ir)
 
