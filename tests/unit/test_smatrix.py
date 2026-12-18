@@ -27,6 +27,23 @@ def test_interface():
     )
 
 
+def test_interface_unordered_polarizations():
+    basis = treams.PlaneWaveBasisByComp(
+        [[0.3, 0.2, 1], [0.5, 0.0, 1], [0.5, 0.0, 0], [0.3, 0.2, 0]]
+    )
+    sm = SMatrices.interface(basis, 1.0, [-6 + 1j, 1.5])
+    ordered = treams.PlaneWaveBasisByComp(
+        [[0.3, 0.2, 1], [0.3, 0.2, 0], [0.5, 0.0, 1], [0.5, 0.0, 0]]
+    )
+    ref = SMatrices.interface(ordered, 1.0, [-6 + 1j, 1.5])
+    perm = [0, 2, 3, 1]
+    for i in range(2):
+        for j in range(2):
+            assert np.allclose(
+                np.asarray(sm[i, j]), np.asarray(ref[i, j])[np.ix_(perm, perm)]
+            )
+
+
 def test_slab():
     b = treams.PlaneWaveBasisByComp.default([1, 2])
     sm = SMatrices.slab(3, b, 6, [1, 2, 3])
