@@ -210,7 +210,7 @@ class SMatrices:
                 for ii, (kx2, ky2, pol2) in enumerate(basis):
                     if kx != kx2 or ky != ky2:
                         continue
-                    kzs = np.array([m.kzs(k0, kx, ky) for m in materials])
+                    kzs = np.array([m.kzs(k0, kx, ky, np.array([0, 1])) for m in materials])
                     vals = fresnel(ks, kzs, [m.impedance for m in materials])
                     qs[:, :, ii, i] = vals[:, :, pol2, pol]
         res = cls(qs, k0=k0, basis=basis, material=materials[::-1], poltype="helicity")
